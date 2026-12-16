@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
+import 'package:http/http.dart' as http;
 import 'package:keybinder/keybinder.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,7 @@ import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/stylus_button_service.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -52,6 +54,7 @@ import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
 import 'package:super_clipboard/super_clipboard.dart';
+import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
 class const _PhotoInfo(final Uint8List bytes, final String extension);
 
@@ -158,6 +161,7 @@ class EditorState extends State<Editor> {
   set currentTool(Tool tool) {
     _currentTool = tool;
     if (tool is! Eraser) _lastNonEraserTool = tool;
+    if (tool is! Eraser && tool is! Select) _lastDrawingTool = tool;
     stows.lastTool.value = tool.toolId;
   }
 
@@ -174,6 +178,21 @@ class EditorState extends State<Editor> {
   /// The last non-Eraser [currentTool] value.
   late Tool _lastNonEraserTool = Pen.currentPen;
 
+  /// The last drawing tool (neither Eraser nor Select) for stylus button toggles.
+  late Tool _lastDrawingTool =
+      (_currentTool is! Eraser && _currentTool is! Select)
+      ? _currentTool
+      : Pen.currentPen;
+
+  Object? _stylusButtonToken;
+  var _isDraggingOver = false;
+
+  var _isResizingSelection = false;
+  Offset _resizePivot = .zero;
+  var _resizeStartDir = const Offset(1, 0);
+  var _resizeStartDist = 1.0;
+  var _resizeAccumulatedScale = 1.0;
+
   /// If the stylus button is pressed, or was pressed, during the current draw gesture.
   ///
   /// For now, this also includes when an [PointerDeviceKind.inverseStylus] is
@@ -187,6 +206,10 @@ class EditorState extends State<Editor> {
 
     _initAsync();
     _assignKeybindings();
+    _stylusButtonToken = StylusButtonService.instance.registerEditor(
+      onLowerButton: _onXiaomiStylusLowerButton,
+      onUpperButton: _onXiaomiStylusUpperButton,
+    );
 
     super.initState();
   }
@@ -463,6 +486,31 @@ class EditorState extends State<Editor> {
           }
         }
 
+      case (final HistoricScale historic):
+        final invScale = 1 / historic.scale;
+        for (final stroke in historic.strokes) {
+          stroke.scale(invScale, historic.pivot);
+        }
+        for (final image in historic.images) {
+          image.dstRect = SelectResult.scaleRect(
+            image.dstRect,
+            invScale,
+            historic.pivot,
+          );
+        }
+        final select = Select.currentSelect;
+        if (select.doneSelecting) {
+          select.selectResult.path = SelectResult.scalePath(
+            select.selectResult.path,
+            invScale,
+            historic.pivot,
+          );
+        }
+        if (historic.pageIndex >= 0 &&
+            historic.pageIndex < coreInfo.pages.length) {
+          coreInfo.pages[historic.pageIndex].redrawStrokes();
+        }
+
       case (final HistoricQuillChange historic):
         final quill = coreInfo.pages[historic.pageIndex].quill;
         quill.controller.undo();
@@ -480,7 +528,7 @@ class EditorState extends State<Editor> {
         coreInfo.backgroundPattern = historic.change.previous;
     }
 
-    if (historic is! HistoricMove) {
+    if (historic is! HistoricMove && historic is! HistoricScale) {
       Select.currentSelect.unselect();
     }
 
@@ -583,10 +631,31 @@ class EditorState extends State<Editor> {
       removeExcessPages();
     } else if (currentTool is Select) {
       final select = currentTool as Select;
-      if (select.doneSelecting &&
+      _isResizingSelection = false;
+      final bounds =
+          (select.doneSelecting &&
+              select.selectResult.pageIndex == dragPageIndex!)
+          ? select.selectResult.contentBounds
+          : null;
+      final canvasScale = _transformationController.value.approxScale;
+      final hitRadius = SelectResult.resizeHandleHitRadius(canvasScale);
+
+      if (bounds != null &&
+          (position - bounds.bottomRight).distance <= hitRadius) {
+        _isResizingSelection = true;
+        _resizePivot = bounds.topLeft;
+        final startVec = position - _resizePivot;
+        final dist = startVec.distance;
+        _resizeStartDist = dist < 24.0 ? 24.0 : dist;
+        _resizeStartDir = dist > 0
+            ? startVec / dist
+            : const Offset(0.70710678, 0.70710678);
+        _resizeAccumulatedScale = 1.0;
+      } else if (select.doneSelecting &&
           select.selectResult.pageIndex == dragPageIndex! &&
-          select.selectResult.path.contains(position)) {
-        // drag selection in onDrawUpdate
+          bounds != null &&
+          bounds.contains(position)) {
+        // drag selection in onDrawUpdate (strictly inside the visible bounds box)
       } else {
         select.onDragStart(position, dragPageIndex!);
         history.canRedo = true; // selection doesn't affect history
@@ -628,7 +697,31 @@ class EditorState extends State<Editor> {
       removeExcessPages();
     } else if (currentTool is Select) {
       final select = currentTool as Select;
-      if (select.doneSelecting) {
+      if (select.doneSelecting && _isResizingSelection) {
+        final curVec = position - _resizePivot;
+        final projected =
+            curVec.dx * _resizeStartDir.dx + curVec.dy * _resizeStartDir.dy;
+        final targetScale = (projected / _resizeStartDist).clamp(0.2, 5.0);
+        final deltaScale = targetScale / _resizeAccumulatedScale;
+        if ((deltaScale - 1.0).abs() > 1e-4) {
+          for (final stroke in select.selectResult.strokes) {
+            stroke.scale(deltaScale, _resizePivot);
+          }
+          for (final image in select.selectResult.images) {
+            image.dstRect = SelectResult.scaleRect(
+              image.dstRect,
+              deltaScale,
+              _resizePivot,
+            );
+          }
+          select.selectResult.path = SelectResult.scalePath(
+            select.selectResult.path,
+            deltaScale,
+            _resizePivot,
+          );
+          _resizeAccumulatedScale = targetScale;
+        }
+      } else if (select.doneSelecting) {
         // Between -1 and 1
         int pageOffset = 0;
         if (position.dy > page.size.height + changePageThreshold) {
@@ -789,9 +882,31 @@ class EditorState extends State<Editor> {
         if (erased.isEmpty) return;
         history.recordChange(HistoricDelete(strokes: erased, images: []));
       } else if (currentTool is Select) {
-        if (moveOffset == .zero) return;
         final select = currentTool as Select;
-        if (select.doneSelecting) {
+        if (_isResizingSelection) {
+          _isResizingSelection = false;
+          if ((_resizeAccumulatedScale - 1.0).abs() > 0.001) {
+            history.recordChange(
+              HistoricScale(
+                pageIndex: select.selectResult.pageIndex,
+                strokes: List.of(select.selectResult.strokes),
+                images: List.of(select.selectResult.images),
+                pivot: _resizePivot,
+                scale: _resizeAccumulatedScale,
+              ),
+            );
+          } else {
+            shouldSave = false;
+          }
+        } else if (moveOffset == .zero) {
+          // A tap outside the selection starts a new empty lasso; cleanly
+          // unselect so tapping beside the box always dismisses it.
+          if (!select.doneSelecting) {
+            select.unselect();
+            page.redrawStrokes();
+          }
+          shouldSave = false;
+        } else if (select.doneSelecting) {
           history.recordChange(
             HistoricMove(
               pageIndex: select.selectResult.pageIndex,
@@ -849,6 +964,33 @@ class EditorState extends State<Editor> {
 
   void onHoveringEnd() {
     isHovering = false;
+  }
+
+  void _onXiaomiStylusLowerButton() {
+    if (!mounted || coreInfo.readOnly) return;
+    if (currentTool is Eraser) {
+      currentTool = _lastDrawingTool;
+    } else {
+      if (currentTool is Select) {
+        Select.currentSelect.unselect();
+      }
+      currentTool = Eraser();
+      // Keep _lastNonEraserTool pointing to the drawing tool so
+      // disableEraserAfterUse returns to the pen rather than Lasso.
+      _lastNonEraserTool = _lastDrawingTool;
+    }
+    setState(() {});
+  }
+
+  void _onXiaomiStylusUpperButton() {
+    if (!mounted || coreInfo.readOnly) return;
+    if (currentTool is Select) {
+      Select.currentSelect.unselect();
+      currentTool = _lastDrawingTool;
+    } else {
+      currentTool = Select.currentSelect;
+    }
+    setState(() {});
   }
 
   void onStylusButtonChanged(bool buttonIsPressed) {
@@ -1209,6 +1351,7 @@ class EditorState extends State<Editor> {
             svgFile: null,
             pageIndex: currentPageIndex,
             pageSize: coreInfo.pages[currentPageIndex].size,
+            invertible: false,
             onMoveImage: onMoveImage,
             onDeleteImage: onDeleteImage,
             onMiscChange: autosaveAfterDelay,
@@ -1224,6 +1367,7 @@ class EditorState extends State<Editor> {
             imageProvider: MemoryImage(photoInfo.bytes),
             pageIndex: currentPageIndex,
             pageSize: coreInfo.pages[currentPageIndex].size,
+            invertible: false,
             onMoveImage: onMoveImage,
             onDeleteImage: onDeleteImage,
             onMiscChange: autosaveAfterDelay,
@@ -1366,57 +1510,259 @@ class EditorState extends State<Editor> {
     return true;
   }
 
-  Future paste() async {
-    /// Maps image formats to their file extension.
-    const Map<SimpleFileFormat, String> formats = {
-      Formats.jpeg: '.jpeg',
-      Formats.png: '.png',
-      Formats.gif: '.gif',
-      Formats.tiff: '.tiff',
-      Formats.bmp: '.bmp',
-      Formats.ico: '.ico',
-      Formats.svg: '.svg',
-      Formats.webp: '.webp',
-    };
+  /// Maps supported raster/vector image formats to their file extensions.
+  static const Map<SimpleFileFormat, String> _supportedImageFormats = {
+    Formats.png: '.png',
+    Formats.jpeg: '.jpeg',
+    Formats.webp: '.webp',
+    Formats.gif: '.gif',
+    Formats.tiff: '.tiff',
+    Formats.bmp: '.bmp',
+    Formats.ico: '.ico',
+    Formats.svg: '.svg',
+  };
 
+  static final List<DataFormat> _acceptedDropFormats = [
+    ..._supportedImageFormats.keys,
+    Formats.htmlText,
+    Formats.uri,
+    Formats.plainText,
+  ];
+
+  Future<_PhotoInfo?> _readDirectImageFromReader(DataReader reader) async {
+    for (final entry in _supportedImageFormats.entries) {
+      final format = entry.key;
+      if (!reader.canProvide(format)) continue;
+
+      final completer = Completer<_PhotoInfo?>();
+      final progress = reader.getFile(
+        format,
+        (file) async {
+          try {
+            final builder = BytesBuilder(copy: false);
+            await for (final chunk in file.getStream()) {
+              builder.add(chunk);
+            }
+            final bytes = builder.takeBytes();
+            if (bytes.isEmpty) {
+              log.warning('Dropped/pasted empty file: $file (${entry.value})');
+              if (!completer.isCompleted) completer.complete(null);
+              return;
+            }
+            final String extension;
+            final fileName = file.fileName;
+            if (fileName != null && fileName.contains('.')) {
+              extension = fileName.substring(fileName.lastIndexOf('.'));
+            } else {
+              extension = entry.value;
+            }
+            if (!completer.isCompleted) {
+              completer.complete(_PhotoInfo(bytes, extension));
+            }
+          } catch (e, st) {
+            log.warning('Failed to read image stream', e, st);
+            if (!completer.isCompleted) completer.complete(null);
+          }
+        },
+        onError: (Object error) {
+          log.warning('DataReader file error: $error');
+          if (!completer.isCompleted) completer.complete(null);
+        },
+      );
+      if (progress == null) continue;
+      final photo = await completer.future;
+      if (photo != null) return photo;
+    }
+    return null;
+  }
+
+  Future<T?> _readValueFromReader<T extends Object>(
+    DataReader reader,
+    ValueFormat<T> format,
+  ) async {
+    if (!reader.canProvide(format)) return null;
+    final completer = Completer<T?>();
+    final progress = reader.getValue<T>(
+      format,
+      (value) {
+        if (!completer.isCompleted) completer.complete(value);
+      },
+      onError: (Object error) {
+        log.warning('DataReader value error: $error');
+        if (!completer.isCompleted) completer.complete(null);
+      },
+    );
+    if (progress == null) return null;
+    return completer.future;
+  }
+
+  String? _extensionFromMimeOrUrl(String? contentType, Uri? uri) {
+    final mime = contentType?.split(';').first.trim().toLowerCase();
+    switch (mime) {
+      case 'image/jpeg':
+      case 'image/jpg':
+        return '.jpg';
+      case 'image/png':
+        return '.png';
+      case 'image/webp':
+        return '.webp';
+      case 'image/gif':
+        return '.gif';
+      case 'image/bmp':
+        return '.bmp';
+      case 'image/tiff':
+        return '.tiff';
+      case 'image/svg+xml':
+        return '.svg';
+      case 'image/x-icon':
+      case 'image/vnd.microsoft.icon':
+        return '.ico';
+    }
+    final pathExt = uri != null ? p.extension(uri.path).toLowerCase() : '';
+    const allowed = {
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+      '.gif',
+      '.bmp',
+      '.tiff',
+      '.svg',
+      '.ico',
+    };
+    return allowed.contains(pathExt) ? pathExt : null;
+  }
+
+  Future<_PhotoInfo?> _photoFromUrlOrDataUri(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return null;
+
+    if (trimmed.startsWith('data:image/')) {
+      final commaIdx = trimmed.indexOf(',');
+      if (commaIdx == -1) return null;
+      final header = trimmed.substring(5, commaIdx);
+      final isBase64 = header.contains(';base64');
+      final mime = header.split(';').first;
+      final ext = _extensionFromMimeOrUrl(mime, null) ?? '.png';
+      final payload = trimmed.substring(commaIdx + 1);
+      try {
+        final bytes = isBase64
+            ? base64Decode(payload)
+            : Uint8List.fromList(Uri.decodeComponent(payload).codeUnits);
+        if (bytes.isEmpty) return null;
+        return _PhotoInfo(bytes, ext);
+      } catch (e) {
+        log.warning('Failed to decode dropped data URI: $e');
+        return null;
+      }
+    }
+
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
+
+    try {
+      final response = await http
+          .get(uri, headers: const {'Accept': 'image/*,*/*;q=0.8'})
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        return null;
+      }
+      final ext = _extensionFromMimeOrUrl(response.headers['content-type'], uri);
+      if (ext == null) return null;
+      return _PhotoInfo(response.bodyBytes, ext);
+    } catch (e, st) {
+      log.warning('Failed to download dropped image URL $uri', e, st);
+      return null;
+    }
+  }
+
+  String? _extractImgSrcFromHtml(String html) {
+    final match = RegExp(
+      r'''<img[^>]+src=["']([^"']+)["']''',
+      caseSensitive: false,
+    ).firstMatch(html);
+    return match?.group(1);
+  }
+
+  DropOperation _onDropOver(DropOverEvent event) {
+    if (coreInfo.readOnly) return DropOperation.none;
+    if (!event.session.allowedOperations.contains(DropOperation.copy)) {
+      return DropOperation.none;
+    }
+    if (!_isDraggingOver && mounted) {
+      setState(() => _isDraggingOver = true);
+    }
+    return DropOperation.copy;
+  }
+
+  void _clearDragHighlight(DropEvent _) {
+    if (_isDraggingOver && mounted) {
+      setState(() => _isDraggingOver = false);
+    }
+  }
+
+  Future<void> _onPerformDrop(PerformDropEvent event) async {
+    if (_isDraggingOver && mounted) {
+      setState(() => _isDraggingOver = false);
+    }
+    if (coreInfo.readOnly) return;
+
+    final photoInfos = <_PhotoInfo>[];
+    for (final item in event.session.items) {
+      final reader = item.dataReader;
+      if (reader == null) continue;
+
+      // 1. Prefer direct image bytes (Gallery, Files, Chrome content:// image drops)
+      final direct = await _readDirectImageFromReader(reader);
+      if (direct != null) {
+        photoInfos.add(direct);
+        continue;
+      }
+
+      // 2. Fallback for Chrome/browser drags that provide HTML <img> or image URL
+      final candidateUrls = <String>[];
+      final html = await _readValueFromReader(reader, Formats.htmlText);
+      if (html != null) {
+        final src = _extractImgSrcFromHtml(html);
+        if (src != null) candidateUrls.add(src);
+      }
+      final namedUri = await _readValueFromReader(reader, Formats.uri);
+      if (namedUri != null) {
+        candidateUrls.add(namedUri.uri.toString());
+      }
+      final plainText = await _readValueFromReader(reader, Formats.plainText);
+      if (plainText != null) {
+        candidateUrls.add(plainText);
+      }
+
+      for (final url in candidateUrls) {
+        final downloaded = await _photoFromUrlOrDataUri(url);
+        if (downloaded != null) {
+          photoInfos.add(downloaded);
+          break;
+        }
+      }
+    }
+
+    if (photoInfos.isNotEmpty) {
+      await _pickPhotos(photoInfos);
+    } else if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('No supported image found in drop')),
+      );
+    }
+  }
+
+  Future paste() async {
     final reader = await SystemClipboard.instance?.read();
     if (reader == null) return;
 
-    final List<_PhotoInfo> photoInfos = [];
-    final List<ReadProgress> progresses = [];
-
-    for (final format in formats.keys) {
-      if (!reader.canProvide(format)) continue;
-      final progress = reader.getFile(format, (file) async {
-        final builder = BytesBuilder(copy: false);
-        await for (final chunk in file.getStream()) {
-          builder.add(chunk);
-        }
-
-        final bytes = builder.takeBytes();
-        if (bytes.isEmpty) {
-          log.warning('Pasted empty file: $file (${formats[format]})');
-          return;
-        }
-
-        final String extension;
-        if (file.fileName != null) {
-          extension = file.fileName!.substring(file.fileName!.lastIndexOf('.'));
-        } else {
-          extension = formats[format]!;
-        }
-
-        photoInfos.add(_PhotoInfo(bytes, extension));
-      });
-      if (progress != null) progresses.add(progress);
+    final photo = await _readDirectImageFromReader(reader);
+    if (photo != null) {
+      await _pickPhotos([photo]);
     }
-
-    while (progresses.isNotEmpty) {
-      progresses.removeWhere((progress) => progress.fraction.value == 1);
-      await Future.delayed(const Duration(milliseconds: 50));
-    }
-
-    await _pickPhotos(photoInfos);
   }
 
   Future exportAsPdf(BuildContext context) async {
@@ -1484,41 +1830,97 @@ class EditorState extends State<Editor> {
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
 
-    final Widget canvas = CanvasGestureDetector(
-      key: _canvasGestureDetectorKey,
-      filePath: coreInfo.filePath,
-      isDrawGesture: isDrawGesture,
-      onInteractionEnd: onInteractionEnd,
-      onDrawStart: onDrawStart,
-      onDrawUpdate: onDrawUpdate,
-      onDrawEnd: onDrawEnd,
-      onHovering: onHovering,
-      onHoveringEnd: onHoveringEnd,
-      onStylusButtonChanged: onStylusButtonChanged,
-      updatePointerData: updatePointerData,
-      undo: undo,
-      redo: redo,
-      pages: coreInfo.pages,
-      initialPageIndex: coreInfo.initialPageIndex,
-      pageBuilder: pageBuilder,
-      isTextEditing: () => currentTool == Tool.textEditing,
-      placeholderPageBuilder: (BuildContext context, int pageIndex) {
-        return Canvas(
-          path: coreInfo.filePath,
-          page: coreInfo.pages[pageIndex],
-          pageIndex: 0,
-          textEditing: false,
-          coreInfo: EditorCoreInfo.placeholder,
-          currentStroke: null,
-          currentStrokeDetectedShape: null,
-          currentSelection: null,
-          placeholder: true,
-          setAsBackground: null,
-          currentTool: currentTool,
-          currentScale: double.minPositive,
-        );
-      },
-      transformationController: _transformationController,
+    final Widget canvas = DropRegion(
+      formats: _acceptedDropFormats,
+      hitTestBehavior: HitTestBehavior.opaque,
+      onDropOver: _onDropOver,
+      onDropLeave: _clearDragHighlight,
+      onDropEnded: _clearDragHighlight,
+      onPerformDrop: _onPerformDrop,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CanvasGestureDetector(
+            key: _canvasGestureDetectorKey,
+            filePath: coreInfo.filePath,
+            isDrawGesture: isDrawGesture,
+            onInteractionEnd: onInteractionEnd,
+            onDrawStart: onDrawStart,
+            onDrawUpdate: onDrawUpdate,
+            onDrawEnd: onDrawEnd,
+            onHovering: onHovering,
+            onHoveringEnd: onHoveringEnd,
+            onStylusButtonChanged: onStylusButtonChanged,
+            updatePointerData: updatePointerData,
+            undo: undo,
+            redo: redo,
+            pages: coreInfo.pages,
+            initialPageIndex: coreInfo.initialPageIndex,
+            pageBuilder: pageBuilder,
+            isTextEditing: () => currentTool == Tool.textEditing,
+            placeholderPageBuilder: (BuildContext context, int pageIndex) {
+              return Canvas(
+                path: coreInfo.filePath,
+                page: coreInfo.pages[pageIndex],
+                pageIndex: 0,
+                textEditing: false,
+                coreInfo: EditorCoreInfo.placeholder,
+                currentStroke: null,
+                currentStrokeDetectedShape: null,
+                currentSelection: null,
+                placeholder: true,
+                setAsBackground: null,
+                currentTool: currentTool,
+                currentScale: double.minPositive,
+              );
+            },
+            transformationController: _transformationController,
+          ),
+          if (_isDraggingOver)
+            IgnorePointer(
+              child: Container(
+                margin: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.12),
+                  border: Border.all(color: colorScheme.primary, width: 3),
+                  borderRadius: const BorderRadius.all(Radius.circular(16)),
+                ),
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colorScheme.surface.withValues(alpha: 0.92),
+                      borderRadius: const BorderRadius.all(Radius.circular(12)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_photo_alternate_outlined,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Drop image to insert',
+                            style: TextStyle(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
 
     final readonlyBanner = ReadOnlyBanner(
@@ -2151,6 +2553,10 @@ class EditorState extends State<Editor> {
     _lastSeenPointerCountTimer?.cancel();
 
     _removeKeybindings();
+    if (_stylusButtonToken != null) {
+      StylusButtonService.instance.unregisterEditor(_stylusButtonToken!);
+      _stylusButtonToken = null;
+    }
 
     // manually save pen properties since the listeners don't fire if a property is changed
     stows.lastFountainPenOptions.notifyListeners();

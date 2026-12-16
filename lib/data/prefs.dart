@@ -180,7 +180,7 @@ class Stows {
 
   final maxImageSize = PlainStow<double>(
     'maxImageSize',
-    1000,
+    3000,
     volatile: !_isOnMainIsolate,
   );
 
@@ -193,6 +193,11 @@ class Stows {
   final disableEraserAfterUse = PlainStow(
     'disableEraserAfterUse',
     false,
+    volatile: !_isOnMainIsolate,
+  );
+  final xiaomiStylusButtons = PlainStow(
+    'xiaomiStylusButtons',
+    true,
     volatile: !_isOnMainIsolate,
   );
   final hideFingerDrawingToggle = PlainStow(

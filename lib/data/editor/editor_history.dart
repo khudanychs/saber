@@ -190,6 +190,24 @@ class const HistoricMove({
   );
 }
 
+/// A lasso selection of strokes and/or images was uniformly scaled around [pivot].
+class const HistoricScale({
+  required final int pageIndex,
+  required final List<Stroke> strokes,
+  required final List<EditorImage> images,
+  required final Offset pivot,
+  required final double scale,
+}) extends Historic {
+  @override
+  HistoricScale reverse() => .new(
+    pageIndex: pageIndex,
+    strokes: strokes,
+    images: images,
+    pivot: pivot,
+    scale: 1 / scale,
+  );
+}
+
 /// A [page] was inserted at [pageIndex].
 class const HistoricPageInsert({
   required final int pageIndex,

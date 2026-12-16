@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:defer_pointer/defer_pointer.dart';
+import 'package:flutter/rendering.dart' show RenderStack;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/canvas_image_dialog.dart';
@@ -112,6 +113,7 @@ class _CanvasImageState extends State<CanvasImage> {
       ignoring: widget.readOnly,
       child: Stack(
         fit: StackFit.expand,
+        clipBehavior: Clip.none,
         children: [
           MouseRegion(
             cursor: active ? SystemMouseCursors.grab : MouseCursor.defer,
@@ -155,7 +157,10 @@ class _CanvasImageState extends State<CanvasImage> {
                   : null,
               onPanEnd: active
                   ? (details) {
-                      if (panStartRect == widget.image.dstRect) return;
+                      if (panStartRect == widget.image.dstRect) {
+                        panStartRect = .zero;
+                        return;
+                      }
                       widget.image.onMoveImage?.call(
                         widget.image,
                         .fromLTRB(
@@ -168,6 +173,7 @@ class _CanvasImageState extends State<CanvasImage> {
                       panStartRect = .zero;
                     }
                   : null,
+              onPanCancel: active ? () => panStartRect = .zero : null,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(
@@ -297,9 +303,10 @@ class _CanvasImageResizeHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
+    const hitSize = 56.0;
     return Positioned(
-      left: (position.dx.sign + 1) / 2 * image.dstRect.width - 20,
-      top: (position.dy.sign + 1) / 2 * image.dstRect.height - 20,
+      left: (position.dx.sign + 1) / 2 * image.dstRect.width - hitSize / 2,
+      top: (position.dy.sign + 1) / 2 * image.dstRect.height - hitSize / 2,
       child: DeferPointer(
         paintOnTop: true,
         child: MouseRegion(
@@ -331,13 +338,24 @@ class _CanvasImageResizeHandle extends StatelessWidget {
             onPanStart: active
                 ? (details) {
                     parent.panStartRect = parent.widget.image.dstRect;
-                    parent.panStartPosition = details.localPosition;
+                    // Measure in the fixed page Stack coordinate space rather
+                    // than localPosition, because this handle moves as dstRect
+                    // changes (which previously reset localPosition every frame).
+                    final pageBox = parent.context
+                        .findAncestorRenderObjectOfType<RenderStack>();
+                    parent.panStartPosition = pageBox != null
+                        ? pageBox.globalToLocal(details.globalPosition)
+                        : details.globalPosition;
                   }
                 : null,
             onPanUpdate: active
                 ? (details) {
-                    final Offset delta =
-                        details.localPosition - parent.panStartPosition;
+                    final pageBox = parent.context
+                        .findAncestorRenderObjectOfType<RenderStack>();
+                    final currentPos = pageBox != null
+                        ? pageBox.globalToLocal(details.globalPosition)
+                        : details.globalPosition;
+                    final Offset delta = currentPos - parent.panStartPosition;
 
                     double newWidth;
                     if (position.dx < 0) {
@@ -357,13 +375,20 @@ class _CanvasImageResizeHandle extends StatelessWidget {
                       newHeight = parent.panStartRect.height;
                     }
 
-                    if (newWidth <= 0 || newHeight <= 0) return;
+                    if (newWidth < CanvasImage.minImageSize) {
+                      newWidth = CanvasImage.minImageSize;
+                    }
+                    if (newHeight < CanvasImage.minImageSize) {
+                      newHeight = CanvasImage.minImageSize;
+                    }
 
                     // preserve aspect ratio if diagonal
-                    if (position.dx != 0 && position.dy != 0) {
-                      // if diagonal
+                    if (position.dx != 0 &&
+                        position.dy != 0 &&
+                        parent.panStartRect.height > 0) {
                       final aspectRatio =
-                          image.dstRect.width / image.dstRect.height;
+                          parent.panStartRect.width /
+                          parent.panStartRect.height;
                       if (newWidth / newHeight > aspectRatio) {
                         newHeight = newWidth / aspectRatio;
                       } else {
@@ -371,14 +396,13 @@ class _CanvasImageResizeHandle extends StatelessWidget {
                       }
                     }
 
-                    // resize from the correct corner
-                    double left = image.dstRect.left, top = image.dstRect.top;
-                    if (position.dx < 0) {
-                      left = image.dstRect.right - newWidth;
-                    }
-                    if (position.dy < 0) {
-                      top = image.dstRect.bottom - newHeight;
-                    }
+                    // resize anchored to the opposite corner of panStartRect
+                    final double left = position.dx < 0
+                        ? parent.panStartRect.right - newWidth
+                        : parent.panStartRect.left;
+                    final double top = position.dy < 0
+                        ? parent.panStartRect.bottom - newHeight
+                        : parent.panStartRect.top;
 
                     image.dstRect = .fromLTWH(left, top, newWidth, newHeight);
                     afterDrag();
@@ -386,7 +410,10 @@ class _CanvasImageResizeHandle extends StatelessWidget {
                 : null,
             onPanEnd: active
                 ? (details) {
-                    if (parent.panStartRect == image.dstRect) return;
+                    if (parent.panStartRect == image.dstRect) {
+                      parent.panStartRect = .zero;
+                      return;
+                    }
                     image.onMoveImage?.call(
                       image,
                       .fromLTRB(
@@ -399,16 +426,23 @@ class _CanvasImageResizeHandle extends StatelessWidget {
                     parent.panStartRect = .zero;
                   }
                 : null,
-            child: AnimatedOpacity(
-              opacity: active ? 1 : 0,
-              duration: const Duration(milliseconds: 100),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colorScheme.onSurface,
-                  shape: .circle,
-                  border: Border.all(color: colorScheme.surface, width: 2),
+            onPanCancel: active ? () => parent.panStartRect = .zero : null,
+            child: SizedBox(
+              width: hitSize,
+              height: hitSize,
+              child: Center(
+                child: AnimatedOpacity(
+                  opacity: active ? 1 : 0,
+                  duration: const Duration(milliseconds: 100),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colorScheme.onSurface,
+                      shape: .circle,
+                      border: Border.all(color: colorScheme.surface, width: 2),
+                    ),
+                  ),
                 ),
               ),
             ),

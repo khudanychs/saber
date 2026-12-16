@@ -229,25 +229,91 @@ class CanvasPainter extends CustomPainter {
   }
 
   void _drawSelection(Canvas canvas) {
-    if (currentSelection == null) return;
+    final selection = currentSelection;
+    if (selection == null) return;
 
-    // draw translucent fill
-    canvas.drawPath(
-      currentSelection!.path,
-      Paint()..color = primaryColor.withValues(alpha: 0.1),
+    final bounds = selection.contentBounds;
+    if (bounds == null) {
+      // While actively drawing the lasso loop, show the freehand lasso path.
+      canvas.drawPath(
+        selection.path,
+        Paint()..color = primaryColor.withValues(alpha: 0.1),
+      );
+      canvas.drawPath(
+        dashPath(
+          selection.path,
+          dashArray: CircularIntervalList([10, 10]),
+        ),
+        Paint()
+          ..color = primaryColor
+          ..strokeWidth = 3
+          ..style = .stroke,
+      );
+      return;
+    }
+
+    // Completed selection: draw a clean Xiaomi-Notes-style bounding box
+    // with an ergonomic bottom-right resize handle.
+    final invScale = (1.0 / max(currentScale, 0.35)).clamp(0.4, 2.5);
+    final cornerRadius = 8.0 * invScale;
+    final rrect = RRect.fromRectAndRadius(bounds, Radius.circular(cornerRadius));
+
+    canvas.drawRRect(
+      rrect,
+      Paint()..color = primaryColor.withValues(alpha: 0.08),
     );
-
-    // draw dashed stroke
     canvas.drawPath(
       dashPath(
-        currentSelection!.path,
-        dashArray: CircularIntervalList([10, 10]),
+        Path()..addRRect(rrect),
+        dashArray: CircularIntervalList([10 * invScale, 8 * invScale]),
       ),
       Paint()
         ..color = primaryColor
-        ..strokeWidth = 3
+        ..strokeWidth = 2.5 * invScale
         ..style = .stroke,
     );
+
+    // Ergonomic bottom-right resize handle (drag to scale uniformly from top-left).
+    final handleCenter = bounds.bottomRight;
+    final handleRadius = SelectResult.resizeHandleRadius(currentScale);
+
+    // Subtle drop shadow for contrast on both light and dark pages
+    canvas.drawCircle(
+      handleCenter + Offset(0, 1.5 * invScale),
+      handleRadius + 1.0 * invScale,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.25)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * invScale),
+    );
+    // Filled primary circle with crisp white ring
+    canvas.drawCircle(handleCenter, handleRadius, Paint()..color = primaryColor);
+    canvas.drawCircle(
+      handleCenter,
+      handleRadius,
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = 2.2 * invScale
+        ..style = .stroke,
+    );
+
+    // Crisp vector diagonal double-arrow (↖↘) inside the handle
+    final arrowPaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2.2 * invScale
+      ..strokeCap = .round
+      ..strokeJoin = .round
+      ..style = .stroke;
+    final d = handleRadius * 0.42;
+    final head = handleRadius * 0.28;
+    final tl = handleCenter + Offset(-d, -d);
+    final br = handleCenter + Offset(d, d);
+    canvas.drawLine(tl, br, arrowPaint);
+    // Top-left arrowhead
+    canvas.drawLine(tl, tl + Offset(head, 0), arrowPaint);
+    canvas.drawLine(tl, tl + Offset(0, head), arrowPaint);
+    // Bottom-right arrowhead
+    canvas.drawLine(br, br + Offset(-head, 0), arrowPaint);
+    canvas.drawLine(br, br + Offset(0, -head), arrowPaint);
   }
 
   static const double _pageIndicatorFontSize = 20;

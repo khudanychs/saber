@@ -118,6 +118,7 @@ dependencies:
   open_file: ^4.0.0
 
   super_clipboard: ^0.10.0-dev.2
+  super_drag_and_drop: ^0.10.0-dev.2
 
   bson: ^5.0.0
 

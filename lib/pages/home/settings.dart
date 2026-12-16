@@ -366,6 +366,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: FontAwesomeIcons.eraser,
                   pref: stows.disableEraserAfterUse,
                 ),
+                if (platform == .android)
+                  SettingsSwitch(
+                    title: 'Xiaomi Focus Pen buttons',
+                    subtitle: 'Lower: eraser, upper: lasso',
+                    icon: Icons.draw,
+                    pref: stows.xiaomiStylusButtons,
+                  ),
                 ValueListenableBuilder(
                   valueListenable: stows.hideFingerDrawingToggle,
                   builder: (context, _, _) {
@@ -506,10 +513,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: t.settings.prefDescriptions.maxImageSize,
                   icon: Icons.photo_size_select_large,
                   pref: stows.maxImageSize,
+                  optionsWidth: 56,
                   options: const <ToggleButtonsOption<double>>[
-                    ToggleButtonsOption(500, Text('500')),
                     ToggleButtonsOption(1000, Text('1000')),
                     ToggleButtonsOption(2000, Text('2000')),
+                    ToggleButtonsOption(3000, Text('3000')),
+                    ToggleButtonsOption(4000, Text('4000')),
+                    ToggleButtonsOption(-1, Text('Max')),
                   ],
                 ),
                 SettingsSelection(

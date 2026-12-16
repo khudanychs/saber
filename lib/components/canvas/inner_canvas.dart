@@ -184,7 +184,10 @@ class _InnerCanvasState extends State<InnerCanvas> {
                     pageSize: Size(widget.width, widget.height),
                     setAsBackground: widget.setAsBackground,
                     readOnly:
-                        widget.coreInfo.readOnly || !widget.currentToolIsSelect,
+                        widget.coreInfo.readOnly ||
+                        !widget.currentToolIsSelect ||
+                        (widget.currentSelection != null &&
+                            !widget.currentSelection!.isEmpty),
                     selected:
                         widget.currentSelection?.images.contains(
                           page.images[i],

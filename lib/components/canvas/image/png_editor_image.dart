@@ -3,6 +3,11 @@ part of 'editor_image.dart';
 class PngEditorImage extends EditorImage {
   ImageProvider imageProvider;
 
+  /// Tracks user-selected compression in the Quality dialog so the UI
+  /// remembers the previously applied format/quality for this image.
+  var hasCustomCompression = false;
+  int? lastAppliedJpegQuality;
+
   new({
     required super.id,
     required super.assetCache,
@@ -123,23 +128,38 @@ class PngEditorImage extends EditorImage {
           );
 
       if (!stows.maxImageSize.loaded) await stows.maxImageSize.waitUntilRead();
-      final reducedSize = EditorImage.resize(
-        naturalSize,
-        .square(stows.maxImageSize.value),
-      );
+      final maxDim = stows.maxImageSize.value;
+      final reducedSize = maxDim > 0
+          ? EditorImage.resize(naturalSize, .square(maxDim))
+          : naturalSize;
       if (naturalSize.width != reducedSize.width && !isThumbnail) {
         await null; // wait for next event-loop iteration
 
-        final resizedImage = await _resizeImage(
-          bytes,
-          width: reducedSize.width.round(),
-          height: reducedSize.height.round(),
+        final isJpeg =
+            extension.toLowerCase() == '.jpg' ||
+            extension.toLowerCase() == '.jpeg';
+        final processed = await NativeImageProcessor.processImage(
+          bytes: bytes,
+          maxDimension: maxDim.round(),
+          jpegQuality: isJpeg ? 88 : null,
         );
-        if (resizedImage != null) {
-          imageProvider = MemoryImage(resizedImage);
+        if (processed != null) {
+          imageProvider = MemoryImage(processed.bytes);
+          naturalSize = Size(
+            processed.width.toDouble(),
+            processed.height.toDouble(),
+          );
+        } else {
+          final resizedImage = await _resizeImage(
+            bytes,
+            width: reducedSize.width.round(),
+            height: reducedSize.height.round(),
+          );
+          if (resizedImage != null) {
+            imageProvider = MemoryImage(resizedImage);
+          }
+          naturalSize = reducedSize;
         }
-
-        naturalSize = reducedSize;
       }
 
       if (srcRect.shortestSide == 0) {
@@ -160,6 +180,67 @@ class PngEditorImage extends EditorImage {
     if (isThumbnail) {
       isThumbnail = true; // updates bytes and srcRect
     }
+  }
+
+  /// Reads the current encoded image bytes from [imageProvider].
+  Future<Uint8List> readBytes() async {
+    if (imageProvider is MemoryImage) {
+      return (imageProvider as MemoryImage).bytes;
+    } else if (imageProvider is FileImage) {
+      return await (imageProvider as FileImage).file.readAsBytes();
+    } else {
+      throw Exception(
+        'PngEditorImage.readBytes: imageProvider is ${imageProvider.runtimeType}',
+      );
+    }
+  }
+
+  /// Recompresses (and optionally downscales) this image using Android's native
+  /// ImageDecoder/Bitmap.compress (or Dart isolate fallback).
+  /// Preserves [dstRect] and proportionally rescales [srcRect] so visual layout
+  /// and cropping remain unchanged.
+  ///
+  /// When [jpegQuality] is non-null, encodes as JPEG (1..100); otherwise PNG.
+  /// Returns the new byte length on success, or null if decoding failed.
+  Future<int?> recompress({
+    required double? maxDimension,
+    required int? jpegQuality,
+  }) async {
+    final bytes = await readBytes();
+    final oldSize = naturalSize;
+    final processed = await NativeImageProcessor.processImage(
+      bytes: bytes,
+      maxDimension: maxDimension?.round(),
+      jpegQuality: jpegQuality,
+    );
+
+    if (processed == null) return null;
+    final newSize = Size(
+      processed.width.toDouble(),
+      processed.height.toDouble(),
+    );
+
+    if (oldSize.width > 0 && oldSize.height > 0 && srcRect.shortestSide > 0) {
+      final sx = newSize.width / oldSize.width;
+      final sy = newSize.height / oldSize.height;
+      srcRect = Rect.fromLTWH(
+        srcRect.left * sx,
+        srcRect.top * sy,
+        srcRect.width * sx,
+        srcRect.height * sy,
+      );
+    } else {
+      srcRect = Offset.zero & newSize;
+    }
+
+    naturalSize = newSize;
+    imageProvider = MemoryImage(processed.bytes);
+    extension = jpegQuality != null ? '.jpg' : '.png';
+    hasCustomCompression = true;
+    lastAppliedJpegQuality = jpegQuality;
+    notifyListeners();
+    onMiscChange?.call();
+    return processed.bytes.length;
   }
 
   @override

@@ -1,14 +1,18 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoDialogAction, CupertinoIcons;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/adaptive_switch.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/native_image_processor.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/strings.g.dart';
 
@@ -135,6 +139,25 @@ class _CanvasImageDialogState extends State<CanvasImageDialog> {
           cupertinoIcon: CupertinoIcons.photo_fill_on_rectangle_fill,
         ),
       ),
+      if (widget.image case final PngEditorImage pngImage)
+        _CanvasImageDialogItem(
+          onTap: () {
+            final rootContext = Navigator.of(context).context;
+            Navigator.of(context).pop();
+            showDialog<void>(
+              context: rootContext,
+              builder: (_) => _ImageQualityDialog(
+                image: pngImage,
+                redrawImage: widget.redrawImage,
+              ),
+            );
+          },
+          title: 'Quality',
+          child: const AdaptiveIcon(
+            icon: Icons.tune,
+            cupertinoIcon: CupertinoIcons.slider_horizontal_3,
+          ),
+        ),
       _CanvasImageDialogItem(
         onTap: () {
           widget.image.onDeleteImage?.call(widget.image);
@@ -158,13 +181,178 @@ class _CanvasImageDialogState extends State<CanvasImageDialog> {
     );
     // issues with intrinsic sizes with each type of dialog
     if (platform.isCupertino) {
+      final rows = widget.singleRow ? 1 : (children.length / 2).ceil();
       return AspectRatio(
-        aspectRatio: widget.singleRow ? children.length / 1 : 2,
+        aspectRatio: widget.singleRow ? children.length / 1 : 2 / rows,
         child: gridView,
       );
     } else {
-      return SizedBox(width: 250, child: gridView);
+      return SizedBox(width: 250, child: SingleChildScrollView(child: gridView));
     }
+  }
+}
+
+class _ImageQualityDialog extends StatefulWidget {
+  const new({required this.image, required this.redrawImage});
+
+  final PngEditorImage image;
+  final VoidCallback redrawImage;
+
+  @override
+  State<_ImageQualityDialog> createState() => _ImageQualityDialogState();
+}
+
+class _ImageQualityDialogState extends State<_ImageQualityDialog> {
+  int? _currentBytes;
+  String? _currentFormat;
+  double? _selectedMaxDim; // null = keep current resolution
+  int? _selectedJpegQuality; // null = PNG
+  var _userPickedFormat = false;
+  var _processing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.image.hasCustomCompression) {
+      _selectedJpegQuality = widget.image.lastAppliedJpegQuality;
+      _userPickedFormat = true;
+    } else {
+      _selectedJpegQuality =
+          widget.image.extension.toLowerCase() == '.png' ? null : 80;
+    }
+    _loadInfo();
+  }
+
+  Future<void> _loadInfo() async {
+    try {
+      final bytes = await widget.image.readBytes();
+      final detectedFormat = NativeImageProcessor.detectFormatLabel(bytes);
+      if (mounted) {
+        setState(() {
+          _currentBytes = bytes.length;
+          _currentFormat = detectedFormat;
+          if (!_userPickedFormat) {
+            _selectedJpegQuality = detectedFormat == 'PNG' ? null : 80;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _apply() async {
+    if (_processing) return;
+    setState(() => _processing = true);
+    final beforeBytes = _currentBytes;
+    try {
+      final afterBytes = await widget.image.recompress(
+        maxDimension: _selectedMaxDim,
+        jpegQuality: _selectedJpegQuality,
+      );
+      widget.redrawImage();
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      if (afterBytes != null) {
+        final summary = beforeBytes != null
+            ? '${_formatBytes(beforeBytes)} → ${_formatBytes(afterBytes)}'
+            : _formatBytes(afterBytes);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('Image updated ($summary)')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _processing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.image.naturalSize.width.round();
+    final h = widget.image.naturalSize.height.round();
+    final longest = math.max(w, h);
+    final sizeText = _currentBytes != null ? _formatBytes(_currentBytes!) : '…';
+    final formatSuffix = _currentFormat != null ? ' · $_currentFormat' : '';
+
+    final dimOptions = <double?>[
+      null,
+      for (final d in const [2500.0, 2000.0, 1500.0, 1000.0])
+        if (longest > d) d,
+    ];
+
+    const qualityOptions = <(int?, String)>[
+      (90, 'JPEG 90%'),
+      (80, 'JPEG 80%'),
+      (65, 'JPEG 65%'),
+      (null, 'PNG'),
+    ];
+
+    return AdaptiveAlertDialog(
+      title: const Text('Image quality'),
+      content: Column(
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
+        children: [
+          Text('Current: $w × $h px$formatSuffix ($sizeText)'),
+          const SizedBox(height: 12),
+          const Text('Max dimension:', style: TextStyle(fontWeight: .w600)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final dim in dimOptions)
+                ChoiceChip(
+                  label: Text(dim == null ? 'Keep' : '${dim.round()} px'),
+                  selected: _selectedMaxDim == dim,
+                  onSelected: _processing
+                      ? null
+                      : (_) => setState(() => _selectedMaxDim = dim),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text('Compression:', style: TextStyle(fontWeight: .w600)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (q, label) in qualityOptions)
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _selectedJpegQuality == q,
+                  onSelected: _processing
+                      ? null
+                      : (_) => setState(() {
+                          _selectedJpegQuality = q;
+                          _userPickedFormat = true;
+                        }),
+                ),
+            ],
+          ),
+          if (_processing) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(),
+          ],
+        ],
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: _processing ? null : () => Navigator.of(context).pop(),
+          child: Text(t.common.cancel),
+        ),
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: _processing ? null : _apply,
+          child: const Text('Apply'),
+        ),
+      ],
+    );
   }
 }
 

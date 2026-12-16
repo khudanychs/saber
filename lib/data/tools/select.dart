@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/canvas/_circle_stroke.dart';
+import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/tools/_tool.dart';
@@ -84,11 +88,19 @@ class Select extends Tool {
       }
     }
 
-    for (int i = 0; i < images.length; i++) {
-      final image = images[i];
-      final percentInside = rectPercentInside(selectResult.path, image.dstRect);
-      if (percentInside >= minPercentInside) {
-        selectResult.images.add(image);
+    // Only include images in a lasso selection when no strokes were selected.
+    // Otherwise annotating over an image and lassoing handwritten text would
+    // unintentionally grab the image underneath.
+    if (selectResult.strokes.isEmpty) {
+      for (int i = 0; i < images.length; i++) {
+        final image = images[i];
+        final percentInside = rectPercentInside(
+          selectResult.path,
+          image.dstRect,
+        );
+        if (percentInside >= minPercentInside) {
+          selectResult.images.add(image);
+        }
       }
     }
   }
@@ -142,6 +154,83 @@ class SelectResult {
   bool get isEmpty {
     return strokes.isEmpty && images.isEmpty;
   }
+
+  /// Tight bounding box around all selected strokes and images (with padding
+  /// for ergonomic touch/stylus handles), or null if selection is empty.
+  Rect? get contentBounds {
+    if (isEmpty) return null;
+
+    double minX = double.infinity;
+    double minY = double.infinity;
+    double maxX = double.negativeInfinity;
+    double maxY = double.negativeInfinity;
+
+    void includeRect(Rect r) {
+      if (r.left < minX) minX = r.left;
+      if (r.top < minY) minY = r.top;
+      if (r.right > maxX) maxX = r.right;
+      if (r.bottom > maxY) maxY = r.bottom;
+    }
+
+    for (final stroke in strokes) {
+      final halfW = stroke.options.size / 2;
+      if (stroke is CircleStroke) {
+        includeRect(
+          Rect.fromCircle(center: stroke.center, radius: stroke.radius + halfW),
+        );
+      } else if (stroke is RectangleStroke) {
+        includeRect(stroke.rect.inflate(halfW));
+      } else {
+        for (final pt in stroke.lowQualityPolygon) {
+          if (pt.dx - halfW < minX) minX = pt.dx - halfW;
+          if (pt.dy - halfW < minY) minY = pt.dy - halfW;
+          if (pt.dx + halfW > maxX) maxX = pt.dx + halfW;
+          if (pt.dy + halfW > maxY) maxY = pt.dy + halfW;
+        }
+      }
+    }
+
+    for (final image in images) {
+      includeRect(image.dstRect);
+    }
+
+    if (!minX.isFinite || !minY.isFinite || !maxX.isFinite || !maxY.isFinite) {
+      return null;
+    }
+
+    const padding = 12.0;
+    return Rect.fromLTRB(
+      minX - padding,
+      minY - padding,
+      maxX + padding,
+      maxY + padding,
+    );
+  }
+
+  static Rect scaleRect(Rect rect, double factor, Offset pivot) {
+    return Rect.fromLTRB(
+      pivot.dx + (rect.left - pivot.dx) * factor,
+      pivot.dy + (rect.top - pivot.dy) * factor,
+      pivot.dx + (rect.right - pivot.dx) * factor,
+      pivot.dy + (rect.bottom - pivot.dy) * factor,
+    );
+  }
+
+  static Path scalePath(Path path, double factor, Offset pivot) {
+    final matrix = Matrix4.identity()
+      ..translateByDouble(pivot.dx, pivot.dy, 0, 1)
+      ..scaleByDouble(factor, factor, 1, 1)
+      ..translateByDouble(-pivot.dx, -pivot.dy, 0, 1);
+    return path.transform(matrix.storage);
+  }
+
+  /// Scale-compensated visual radius of the bottom-right resize handle.
+  static double resizeHandleRadius(double canvasScale) =>
+      (16.0 / math.max(canvasScale, 0.35)).clamp(9.0, 30.0);
+
+  /// Generous hit-test radius for grabbing the resize handle with a stylus.
+  static double resizeHandleHitRadius(double canvasScale) =>
+      (32.0 / math.max(canvasScale, 0.35)).clamp(20.0, 56.0);
 
   SelectResult copyWith({
     int? pageIndex,

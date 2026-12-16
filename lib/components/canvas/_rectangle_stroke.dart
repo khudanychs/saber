@@ -141,6 +141,18 @@ class RectangleStroke extends Stroke {
   }
 
   @override
+  void scale(double factor, Offset pivot) {
+    if (factor == 1.0 || !factor.isFinite || factor <= 0) return;
+    rect = Rect.fromLTRB(
+      pivot.dx + (rect.left - pivot.dx) * factor,
+      pivot.dy + (rect.top - pivot.dy) * factor,
+      pivot.dx + (rect.right - pivot.dx) * factor,
+      pivot.dy + (rect.bottom - pivot.dy) * factor,
+    );
+    super.scale(factor, pivot);
+  }
+
+  @override
   @Deprecated('We already know the shape is a rectangle.')
   RecognizedUnistroke detectShape() {
     return RecognizedUnistroke(

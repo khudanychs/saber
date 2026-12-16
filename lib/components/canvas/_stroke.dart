@@ -55,6 +55,23 @@ class Stroke {
     _highQualityPath = _highQualityPath?.shift(offset);
   }
 
+  /// Uniformly scales this stroke around [pivot] by [factor], including
+  /// proportional stroke width scaling so resized handwriting stays readable.
+  void scale(double factor, Offset pivot) {
+    if (factor == 1.0 || !factor.isFinite || factor <= 0) return;
+
+    for (int i = 0; i < points.length; i++) {
+      final p = points[i];
+      points[i] = PointVector(
+        pivot.dx + (p.x - pivot.dx) * factor,
+        pivot.dy + (p.y - pivot.dy) * factor,
+        p.pressure,
+      );
+    }
+    options.size = (options.size * factor).clamp(0.5, 100.0);
+    markPolygonNeedsUpdating();
+  }
+
   void markPolygonNeedsUpdating() {
     _lowQualityPolygon = null;
     _highQualityPolygon = null;
