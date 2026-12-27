@@ -13,6 +13,7 @@ import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/theming/uni_icon.dart';
 import 'package:saber/components/toolbar/color_bar.dart';
 import 'package:saber/components/toolbar/export_bar.dart';
+import 'package:saber/components/toolbar/math_axes_dialog.dart';
 import 'package:saber/components/toolbar/pen_modal.dart';
 import 'package:saber/components/toolbar/selection_bar.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
@@ -45,6 +46,7 @@ class Toolbar extends StatefulWidget {
     required this.isRedoPossible,
     required this.toggleFingerDrawing,
     required this.pickPhoto,
+    required this.insertMathAxes,
     required this.paste,
     required this.duplicateSelection,
     required this.deleteSelection,
@@ -71,6 +73,7 @@ class Toolbar extends StatefulWidget {
   final VoidCallback toggleFingerDrawing;
 
   final VoidCallback pickPhoto;
+  final VoidCallback insertMathAxes;
 
   final VoidCallback paste;
 
@@ -457,6 +460,15 @@ class _ToolbarState extends State<Toolbar> {
                   icon: Icons.photo,
                   cupertinoIcon: CupertinoIcons.photo,
                 ),
+              ),
+              ToolbarIconButton(
+                tooltip: LocaleSettings.currentLocale == AppLocale.cs
+                    ? 'Souřadnicové osy'
+                    : 'Coordinate axes',
+                enabled: !widget.readOnly,
+                onPressed: widget.insertMathAxes,
+                padding: buttonPadding,
+                child: const MathAxesIcon(size: 20),
               ),
               ToolbarIconButton(
                 tooltip: t.editor.toolbar.text,

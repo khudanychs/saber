@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:keybinder/keybinder.dart';
 import 'package:logging/logging.dart';
@@ -31,18 +32,23 @@ import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/toolbar/color_bar.dart';
 import 'package:saber/components/toolbar/editor_bottom_sheet.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
+import 'package:saber/components/toolbar/math_axes_dialog.dart';
+import 'package:saber/components/toolbar/move_to_folder_dialog.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
+import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/routes.dart';
 import 'package:saber/data/stylus_button_service.dart';
 import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/coordinate_axes.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
@@ -1755,6 +1761,203 @@ class EditorState extends State<Editor> {
     }
   }
 
+  Future<void> moveToFolder() async {
+    if (coreInfo.readOnly || !mounted) return;
+    final isWhiteboard = coreInfo.filePath == Whiteboard.filePath;
+    if (isWhiteboard && coreInfo.isEmpty) return;
+
+    // Wait for any in-flight save, flush pending rename, and save latest edits.
+    while (savingState.value == .saving) {
+      await Future.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+    }
+    if (!isWhiteboard && (_renameTimer?.isActive ?? false)) {
+      _renameTimer!.cancel();
+      await _renameFileNow();
+    }
+    await saveToFile();
+    if (!mounted) return;
+
+    final currentFolder = coreInfo.filePath.substring(
+      0,
+      coreInfo.filePath.lastIndexOf('/') + 1,
+    );
+    final now = DateTime.now();
+    final dateSuffix =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final initialName = isWhiteboard
+        ? 'Whiteboard $dateSuffix'
+        : coreInfo.fileName;
+
+    final result = await MoveToFolderDialog.show(
+      context,
+      initialFolder: isWhiteboard ? '/' : currentFolder,
+      initialFileName: initialName,
+      currentFullPathWithExt: coreInfo.filePath + Editor.extension,
+      isWhiteboard: isWhiteboard,
+    );
+    if (result == null || !mounted) return;
+
+    final oldPathWithExt = coreInfo.filePath + Editor.extension;
+    final targetWithExt = result.fullPathWithoutExtension + Editor.extension;
+
+    final String movedWithoutExt;
+    if (FileManager.doesFileExist(oldPathWithExt)) {
+      final movedWithExt = await FileManager.moveFile(
+        oldPathWithExt,
+        targetWithExt,
+      );
+      movedWithoutExt = movedWithExt.endsWith(Editor.extension)
+          ? movedWithExt.substring(
+              0,
+              movedWithExt.length - Editor.extension.length,
+            )
+          : movedWithExt;
+    } else {
+      // Unsaved brand-new note: reserve a unique destination path without
+      // moving a non-existent file.
+      final uniqueWithExt = await FileManager.suffixFilePathToMakeItUnique(
+        targetWithExt,
+      );
+      movedWithoutExt = uniqueWithExt.endsWith(Editor.extension)
+          ? uniqueWithExt.substring(
+              0,
+              uniqueWithExt.length - Editor.extension.length,
+            )
+          : uniqueWithExt;
+    }
+
+    if (!mounted) return;
+
+    final isCzech = LocaleSettings.currentLocale == AppLocale.cs;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+
+    if (isWhiteboard) {
+      // Reset the Whiteboard tab cleanly so it stays bound to /_whiteboard
+      // while the moved note now lives in its chosen folder.
+      _delayedSaveTimer?.cancel();
+      Select.currentSelect.unselect();
+      coreInfo.dispose();
+      await _loadCoreInfo(Whiteboard.filePath);
+      history = EditorHistory();
+      savingState.value = .saved;
+      if (!mounted) return;
+      setState(() {});
+
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            isCzech
+                ? 'Přesunuto do $movedWithoutExt'
+                : 'Moved to $movedWithoutExt',
+          ),
+          action: SnackBarAction(
+            label: isCzech ? 'Otevřít' : 'Open',
+            onPressed: () {
+              if (!mounted) return;
+              context.push(RoutePaths.editFilePath(movedWithoutExt));
+            },
+          ),
+        ),
+      );
+    } else {
+      _delayedSaveTimer?.cancel();
+      Select.currentSelect.unselect();
+      if (FileManager.doesFileExist(movedWithoutExt + Editor.extension)) {
+        // Reload so FileImage/PDF asset paths point to the moved location.
+        coreInfo.dispose();
+        await _loadCoreInfo(movedWithoutExt);
+      } else {
+        coreInfo.filePath = movedWithoutExt;
+      }
+      needsNaming = false;
+      filenameTextEditingController.text = coreInfo.fileName;
+      if (!mounted) return;
+      setState(() {});
+
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(
+            isCzech
+                ? 'Přesunuto do $movedWithoutExt'
+                : 'Moved to $movedWithoutExt',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> insertMathAxes() async {
+    if (coreInfo.readOnly || !mounted) return;
+
+    final axisColor = currentTool is Pen
+        ? (currentTool as Pen).color
+        : Pen.currentPen.color;
+    final invert =
+        stows.editorAutoInvert.value && Theme.brightnessOf(context) == .dark;
+
+    final config = await MathAxesDialog.show(
+      context,
+      previewColor: axisColor.withInversion(invert),
+    );
+    if (config == null || !mounted || coreInfo.readOnly) return;
+
+    final pageIndex = currentPageIndex;
+    createPage(pageIndex);
+    final page = coreInfo.pages[pageIndex];
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final topOfPage = CanvasGestureDetector.getTopOfPage(
+      pageIndex: pageIndex,
+      pages: coreInfo.pages,
+      screenWidth: screenWidth,
+    );
+    final viewCenterY = scrollY - topOfPage;
+    final step = coreInfo.lineHeight.toDouble();
+    final origin = CoordinateAxesGenerator.computeSnappedOrigin(
+      config: config,
+      pageSize: page.size,
+      viewCenterY: viewCenterY,
+      lineHeight: step,
+    );
+
+    final strokes = CoordinateAxesGenerator.generate(
+      config: config,
+      origin: origin,
+      step: step,
+      color: axisColor,
+      pageIndex: pageIndex,
+      page: page,
+    );
+    if (strokes.isEmpty) return;
+
+    setState(() {
+      for (final stroke in strokes) {
+        page.insertStroke(stroke);
+      }
+      history.recordChange(HistoricAdd(strokes: strokes, images: const []));
+
+      // Immediately select the inserted axes with Lasso so the user can move,
+      // resize via the bottom-right handle, or recolor them right away.
+      final select = Select.currentSelect;
+      select.selectResult = SelectResult(
+        pageIndex: pageIndex,
+        strokes: List.of(strokes),
+        images: [],
+        path: Path(),
+        pageIndexStart: pageIndex,
+      );
+      final bounds = select.selectResult.contentBounds;
+      if (bounds != null) {
+        select.selectResult.path.addRect(bounds);
+      }
+      select.doneSelecting = true;
+      currentTool = select;
+      page.redrawStrokes();
+    });
+
+    autosaveAfterDelay();
+  }
+
   Future paste() async {
     final reader = await SystemClipboard.instance?.read();
     if (reader == null) return;
@@ -2087,6 +2290,7 @@ class EditorState extends State<Editor> {
             lastSeenPointerCount = 0;
           },
           pickPhoto: _pickPhotos,
+          insertMathAxes: insertMathAxes,
           paste: paste,
           exportAsSba: exportAsSba,
           exportAsPdf: exportAsPdf,
@@ -2314,6 +2518,11 @@ class EditorState extends State<Editor> {
       pickPhotos: _pickPhotos,
       importPdf: importPdf,
       canRasterPdf: Editor.canRasterPdf,
+      moveToFolder:
+          (coreInfo.readOnly ||
+              (coreInfo.filePath == Whiteboard.filePath && coreInfo.isEmpty))
+          ? null
+          : moveToFolder,
       getIsWatchingServer: () => _watchServerTimer?.isActive ?? false,
       setIsWatchingServer: (bool watch) {
         if (watch) {

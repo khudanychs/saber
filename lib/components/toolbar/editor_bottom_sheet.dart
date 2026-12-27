@@ -29,6 +29,7 @@ class EditorBottomSheet extends StatefulWidget {
     required this.pickPhotos,
     required this.importPdf,
     required this.canRasterPdf,
+    required this.moveToFolder,
     required this.getIsWatchingServer,
     required this.setIsWatchingServer,
   });
@@ -47,6 +48,7 @@ class EditorBottomSheet extends StatefulWidget {
   final Future<int> Function() pickPhotos;
   final Future<bool> Function() importPdf;
   final bool canRasterPdf;
+  final VoidCallback? moveToFolder;
   final bool Function() getIsWatchingServer;
   final void Function(bool) setIsWatchingServer;
 
@@ -314,6 +316,20 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
                     },
                     child: const Text('PDF'),
                   ),
+                ElevatedButton.icon(
+                  onPressed: widget.moveToFolder != null
+                      ? () {
+                          Navigator.pop(context);
+                          widget.moveToFolder!();
+                        }
+                      : null,
+                  icon: const Icon(Icons.drive_file_move, size: 18),
+                  label: Text(
+                    LocaleSettings.currentLocale == AppLocale.cs
+                        ? 'Přesunout do složky'
+                        : 'Move to folder',
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 16),

@@ -200,6 +200,36 @@ class Stows {
     true,
     volatile: !_isOnMainIsolate,
   );
+  final mathAxesPreset = PlainStow<int>(
+    'mathAxesPreset',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+  final mathAxesStrokeWidth = PlainStow<double>(
+    'mathAxesStrokeWidth',
+    4.0,
+    volatile: !_isOnMainIsolate,
+  );
+  final mathAxesHalfTicks = PlainStow<int>(
+    'mathAxesHalfTicks',
+    5,
+    volatile: !_isOnMainIsolate,
+  );
+  final mathAxesLabelStep = PlainStow<int>(
+    'mathAxesLabelStep',
+    1,
+    volatile: !_isOnMainIsolate,
+  );
+  final mathAxesShowNumbers = PlainStow(
+    'mathAxesShowNumbers',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+  final mathAxesShowTicks = PlainStow(
+    'mathAxesShowTicks',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
   final hideFingerDrawingToggle = PlainStow(
     'hideFingerDrawingToggle',
     false,
