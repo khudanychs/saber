@@ -1,1 +1,0 @@
-Opravený špatný kontrast v editoru v tmavém režimu s vypnutou funkcí inverze.

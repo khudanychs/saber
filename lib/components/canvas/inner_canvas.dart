@@ -151,7 +151,12 @@ class _InnerCanvasState extends State<InnerCanvas> {
           defaultTextStyle: theme.textTheme.bodyMedium!,
         ),
         isComplex: true,
-        willChange: true,
+        // Only disable GPU raster caching while actively drawing/selecting on
+        // this page; static pages stay cached across 120Hz scroll frames.
+        willChange:
+            widget.currentStroke != null ||
+            widget.currentSelection != null ||
+            page.laserStrokes.isNotEmpty,
         child: SizedBox(
           width: widget.width,
           height: widget.height,

@@ -1,3 +1,0 @@
-• You can now move strokes and images between pages.
-• Home screen transitions are now faster.
-• Improved the titlebar on Windows.

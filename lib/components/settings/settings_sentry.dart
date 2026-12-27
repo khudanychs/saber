@@ -6,7 +6,7 @@ import 'package:saber/i18n/strings.g.dart';
 
 class const SettingsSentryConsent({super.key}) extends StatelessWidget {
   String _getSubtitle() {
-    final isActive = isSentryEnabled;
+    const isActive = isSentryEnabled;
     if (isActive) {
       final willStayActive = stows.sentryConsent.value == .granted;
       return willStayActive

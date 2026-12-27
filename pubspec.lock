@@ -17,22 +17,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.1"
-  animated_vector:
-    dependency: transitive
-    description:
-      name: animated_vector
-      sha256: "44c09df5b11a8416c49dfd7433cc08714308addda61acdd8b97ea87a7d8e8f76"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.3"
-  animated_vector_annotations:
-    dependency: transitive
-    description:
-      name: animated_vector_annotations
-      sha256: c1bf348882940b64d7b86b8fc09572310a5dc28091cdde8436156844ca15a30d
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.3.0"
   animations:
     dependency: "direct main"
     description:
@@ -41,14 +25,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
-  ansicolor:
-    dependency: transitive
-    description:
-      name: ansicolor
-      sha256: "50e982d500bc863e1d703448afdbf9e5a72eb48840a4f766fa361ffd6877055f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.0.3"
   archive:
     dependency: "direct main"
     description:
@@ -73,14 +49,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.6.8"
-  assorted_layout_widgets:
-    dependency: transitive
-    description:
-      name: assorted_layout_widgets
-      sha256: "86c6942f569f7f70bfb03b9cb0ada9bf5aee72264aaefdb0e2be0fbee70cfb06"
-      url: "https://pub.dev"
-    source: hosted
-    version: "11.0.0"
   async:
     dependency: transitive
     description:
@@ -337,14 +305,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
-  dynamic_yaru:
-    dependency: "direct main"
-    description:
-      name: dynamic_yaru
-      sha256: "6760be3f12d90d710c87aee54e8d15abdeeec4a6e8511159b3a35c8e1c908d87"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.3.0"
   dynamite_runtime:
     dependency: transitive
     description:
@@ -721,14 +681,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.0"
-  globbing:
-    dependency: transitive
-    description:
-      name: globbing
-      sha256: "4f89cfaf6fa74c9c1740a96259da06bd45411ede56744e28017cc534a12b6e2d"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   go_router:
     dependency: "direct main"
     description:
@@ -745,22 +697,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "12.2.0"
-  gsettings:
-    dependency: transitive
-    description:
-      name: gsettings
-      sha256: "5e3e299b871a16d142691aa91595a4d73bab7a7fa65d53db0bf2c576959aaefc"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.9"
-  gtk:
-    dependency: transitive
-    description:
-      name: gtk
-      sha256: "4ff85b2a16724029dd9e5bbb5a94b6918f9973f74ba571c949d2002801879cf5"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.0"
   hooks:
     dependency: transitive
     description:
@@ -809,22 +745,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.10.2"
-  ini:
-    dependency: transitive
-    description:
-      name: ini
-      sha256: "12a76c53591ffdf86d1265be3f986888a6dfeb34a85957774bc65912d989a173"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.1.0"
-  injector:
-    dependency: transitive
-    description:
-      name: injector
-      sha256: ed389bed5b48a699d5b9561c985023d0d5cc88dd5ff2237aadcce5a5ab433e4e
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.0.0"
   integration_test:
     dependency: "direct dev"
     description: flutter
@@ -894,14 +814,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.2"
-  json_annotation:
-    dependency: transitive
-    description:
-      name: json_annotation
-      sha256: "2a743920d81b7910627f68ee2c9ac1fc0bfee32b9fc3403587d7c6791ca12f80"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.12.0"
   keybinder:
     dependency: "direct main"
     description:
@@ -1006,14 +918,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.11.1"
-  matrix4_transform:
-    dependency: transitive
-    description:
-      name: matrix4_transform
-      sha256: "80eab1725411134fdf227088b44583a8ad53317abef663ababd3a74e7fdf4a8f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.1.0"
   meta:
     dependency: "direct main"
     description:
@@ -1095,13 +999,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.5"
-  onyxsdk_pen:
-    dependency: "direct main"
-    description:
-      path: "packages/onyxsdk_pen"
-      relative: true
-    source: path
-    version: "1.5.0"
   open_file:
     dependency: "direct main"
     description:
@@ -1174,22 +1071,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
-  package_info_plus:
-    dependency: transitive
-    description:
-      name: package_info_plus
-      sha256: "73ef2cd5c11a7548f9b7f6fc2a4f6113de2e64aa2a70de63feede95548822908"
-      url: "https://pub.dev"
-    source: hosted
-    version: "10.2.2"
-  package_info_plus_platform_interface:
-    dependency: transitive
-    description:
-      name: package_info_plus_platform_interface
-      sha256: db762cb2f4f25ee60fb6359773861b0f199e00b90d237bd85a76a1e806b46ef4
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.1.0"
   packages_extensions:
     dependency: transitive
     description:
@@ -1406,14 +1287,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
-  platform_linux:
-    dependency: transitive
-    description:
-      name: platform_linux
-      sha256: cb0d0088a6f7de6c9f1ede711387b73f1c9f165f780b0d9dca5885b66bc6bdec
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.4"
   plugin_platform_interface:
     dependency: transitive
     description:
@@ -1470,14 +1343,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "5.0.6"
-  properties:
-    dependency: transitive
-    description:
-      name: properties
-      sha256: "333f427dd4ed07bdbe8c75b9ff864a1e70b5d7a8426a2e8bdd457b65ae5ac598"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.1.1"
   provider:
     dependency: transitive
     description:
@@ -1621,46 +1486,6 @@ packages:
       relative: true
     source: path
     version: "0.0.1"
-  screen_retriever:
-    dependency: transitive
-    description:
-      name: screen_retriever
-      sha256: ace919117a7520c13a50a6259e60c4a0d4cbe98809468792a91b5c5adada2aa6
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_linux:
-    dependency: transitive
-    description:
-      name: screen_retriever_linux
-      sha256: "7b52006a5ceae1f3d5af7f77188c3290d6e7d8ded16d99809bea84967c65c257"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_macos:
-    dependency: transitive
-    description:
-      name: screen_retriever_macos
-      sha256: a1489b99cce597c45a54b9aae1cd94c8d4705353b7e0bb2457a6e4de44e0ad8a
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_platform_interface:
-    dependency: transitive
-    description:
-      name: screen_retriever_platform_interface
-      sha256: "94a5535277510a63184ca178ce12a1449bc0b38618879aa1c18bf57369c5064a"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  screen_retriever_windows:
-    dependency: transitive
-    description:
-      name: screen_retriever_windows
-      sha256: dafc6922b0bfbf1d48cf3ccbf519b4fff47bdcb820da1728ea6db675fecc9324
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
   screenshot:
     dependency: "direct main"
     description:
@@ -1669,38 +1494,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
-  sentry:
-    dependency: transitive
-    description:
-      name: sentry
-      sha256: "2e81b9ec260e4ef7174feb0a599f69e74f3f38d713058df9576a86856afa84bf"
-      url: "https://pub.dev"
-    source: hosted
-    version: "10.6.0"
-  sentry_dart_plugin:
-    dependency: "direct dev"
-    description:
-      name: sentry_dart_plugin
-      sha256: cc1adb7588488b397ba89ef72ba50eaa5852e44602094319128e95a9296e2a2e
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.6.0"
-  sentry_flutter:
-    dependency: "direct main"
-    description:
-      name: sentry_flutter
-      sha256: "6bc012fec2357471cb4a8370e32cf4ffb4d63684c6df66c2df09cee314cf4ce4"
-      url: "https://pub.dev"
-    source: hosted
-    version: "10.6.0"
-  sentry_logging:
-    dependency: "direct main"
-    description:
-      name: sentry_logging
-      sha256: f4e74c4b10779b5c05427113b163e736482de59a038573f36d81c761b65627e0
-      url: "https://pub.dev"
-    source: hosted
-    version: "10.6.0"
   serial_csv:
     dependency: transitive
     description:
@@ -1906,14 +1699,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.6.1+1"
-  system_info2:
-    dependency: transitive
-    description:
-      name: system_info2
-      sha256: "2d5e586c5e6b569d2e3afab1e61542d8fc0603be2d6ee671e573c041541a1541"
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.2.0"
   term_glyph:
     dependency: transitive
     description:
@@ -2130,14 +1915,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.3"
-  window_manager:
-    dependency: "direct main"
-    description:
-      name: window_manager
-      sha256: "05c231fd7b23d2380f14c5cc10b7b93d60d4fa4a2fb4e0f032de27e44b5560e9"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.2"
   window_to_front:
     dependency: transitive
     description:
@@ -2242,54 +2019,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.4"
-  yaru:
-    dependency: "direct main"
-    description:
-      name: yaru
-      sha256: "22b000cd45d8fe6bc5d2e76df83f7aa81d903ac09f463360d9a2f72f2226e05e"
-      url: "https://pub.dev"
-    source: hosted
-    version: "12.0.0"
-  yaru_window:
-    dependency: transitive
-    description:
-      name: yaru_window
-      sha256: "58539a9abe9901891dadce142c7a5d303920b780dd0f7bd21f076a80adeeb744"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  yaru_window_linux:
-    dependency: transitive
-    description:
-      name: yaru_window_linux
-      sha256: "885ad0ba5832d350c42862ce02da478599ef550280eb7f6b15285481fcff6f53"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.2"
-  yaru_window_manager:
-    dependency: transitive
-    description:
-      name: yaru_window_manager
-      sha256: "6288fd6ccd8bb9d5be56073c6f277e2da08dd38e346507bf88bc9332b08dd180"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.3"
-  yaru_window_platform_interface:
-    dependency: transitive
-    description:
-      name: yaru_window_platform_interface
-      sha256: d514387cc96750112ecf1933b6f12a1912beca199178d00052c0e87a94e232fa
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.3"
-  yaru_window_web:
-    dependency: transitive
-    description:
-      name: yaru_window_web
-      sha256: cf4d79e0760fbdcb78d4bbca3b5563f99518629224b9e5611f0ebd592befe1d9
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.4"
 sdks:
   dart: ">=3.14.0 <4.0.0"
   flutter: ">=3.50.0"

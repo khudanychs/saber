@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:yaru/yaru.dart';
 
 class FaqListView extends StatelessWidget {
   const new({super.key, required this.items, this.shrinkWrap = false});
@@ -26,12 +25,11 @@ class _FaqTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return YaruExpandable(
-      header: Text(item.question),
-      child: Padding(
-        padding: const .all(16),
-        child: SelectableText(item.answer),
-      ),
+    return ExpansionTile(
+      title: Text(item.question),
+      childrenPadding: const .all(16),
+      expandedCrossAxisAlignment: .start,
+      children: [SelectableText(item.answer)],
     );
   }
 }

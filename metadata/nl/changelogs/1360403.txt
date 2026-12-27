@@ -1,2 +1,0 @@
-• Kleine UI-verbeteringen
-• Kleine verbeteringen in geheugenefficiëntie

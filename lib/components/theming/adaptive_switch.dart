@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:yaru/widgets.dart';
 
 class AdaptiveSwitch extends Switch {
   const new({
@@ -12,27 +11,4 @@ class AdaptiveSwitch extends Switch {
     super.autofocus = false,
     super.mouseCursor,
   }) : super.adaptive();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (theme.platform == .linux) {
-      return _buildYaru(context);
-    }
-    return super.build(context);
-  }
-
-  Widget _buildYaru(BuildContext context) {
-    return YaruSwitch(
-      value: value,
-      onChanged: onChanged,
-      thumbColor: thumbColor?.resolve({
-        if (value) WidgetState.selected,
-        if (onChanged == null) WidgetState.disabled,
-      }),
-      focusNode: focusNode,
-      autofocus: autofocus,
-      mouseCursor: mouseCursor,
-    );
-  }
 }

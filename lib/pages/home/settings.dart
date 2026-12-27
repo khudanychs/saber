@@ -116,13 +116,7 @@ class _SettingsPageState extends State<SettingsPage> {
         .macOS => true,
         _ => false,
       };
-  bool get usesYaruByDefault =>
-      switch (isThisATest ? platform : defaultTargetPlatform) {
-        .linux => true,
-        _ => false,
-      };
-  bool get usesMaterialByDefault =>
-      !usesCupertinoByDefault && !usesYaruByDefault;
+  bool get usesMaterialByDefault => !usesCupertinoByDefault;
 
   static const cupertinoDirectionIcons = [
     CupertinoIcons.arrow_up_to_line,
@@ -251,7 +245,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: t.settings.prefLabels.platform,
                   iconBuilder: (i) => switch (stows.platform.value) {
                     .iOS || .macOS => Icons.apple,
-                    .linux => FontAwesomeIcons.ubuntu,
                     _ => materialIcon,
                   },
                   pref: _SettingsStows.platform,
@@ -270,17 +263,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         return defaultTargetPlatform.index;
                       return TargetPlatform.iOS.index;
                     }(), const Icon(Icons.apple, semanticLabel: 'Cupertino')),
-                    ToggleButtonsOption(
-                      () {
-                        if (usesYaruByDefault)
-                          return defaultTargetPlatform.index;
-                        return TargetPlatform.linux.index;
-                      }(),
-                      const UniIcon(
-                        FontAwesomeIcons.ubuntu,
-                        semanticLabel: 'Yaru',
-                      ),
-                    ),
                   ],
                 ),
                 SettingsSelection(

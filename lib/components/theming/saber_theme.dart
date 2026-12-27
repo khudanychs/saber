@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:sbn/font_fallbacks.dart';
-import 'package:yaru/yaru.dart';
 
 abstract class SaberTheme {
   static ThemeData createTheme(
@@ -35,10 +34,6 @@ abstract class SaberTheme {
     )
     bool highContrast = false,
   }) {
-    if (platform == .linux) {
-      return getThemeFromYaru(seedColor, brightness, platform, highContrast);
-    }
-
     final ColorScheme colorScheme;
     if (platform.isCupertino) {
       final bg = brightness == .light
@@ -81,74 +76,6 @@ abstract class SaberTheme {
       )!,
     );
   }
-
-  static ThemeData getThemeFromYaru(
-    Color primaryColor,
-    Brightness brightness,
-    TargetPlatform platform,
-    bool highContrast,
-  ) {
-    var base = brightness == .light
-        ? createYaruLightTheme(
-            primaryColor: primaryColor,
-            fontFamily: stows.hyperlegibleFont.value
-                ? 'AtkinsonHyperlegibleNext'
-                : 'Adwaita Sans',
-            fontFamilyFallback: saberSansSerifFontFallbacks,
-          )
-        : createYaruDarkTheme(
-            primaryColor: primaryColor,
-            fontFamily: stows.hyperlegibleFont.value
-                ? 'AtkinsonHyperlegibleNext'
-                : 'Adwaita Sans',
-            fontFamilyFallback: saberSansSerifFontFallbacks,
-          );
-    base = base.copyWith(visualDensity: .defaultDensityForPlatform(platform));
-    return getThemeFromYaruFixed(base, platform);
-  }
-
-  static ThemeData getThemeFromYaruFixed(
-    ThemeData base,
-    TargetPlatform platform,
-  ) {
-    final textTheme = _Components.textTheme(platform, base.colorScheme);
-    final fontFamily = textTheme.bodyMedium!.fontFamily;
-    final fontFamilyFallback = textTheme.bodyMedium!.fontFamilyFallback;
-    final scaffoldBackgroundColor = base.colorScheme.isDark
-        ? const Color(0xFF232323)
-        : const Color(0xFFfafafa);
-    return base.copyWith(
-      platform: platform,
-      textTheme: textTheme,
-      progressIndicatorTheme: _Components.progressIndicatorTheme,
-      cardTheme: _Components.cardTheme(base.colorScheme),
-      cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
-      listTileTheme: base.listTileTheme.copyWith(
-        // Yaru forces list tiles to use Ubuntu font, fix that
-        titleTextStyle: base.listTileTheme.titleTextStyle?.copyWith(
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-        ),
-        subtitleTextStyle: base.listTileTheme.subtitleTextStyle?.copyWith(
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-        ),
-        leadingAndTrailingTextStyle: base
-            .listTileTheme
-            .leadingAndTrailingTextStyle
-            ?.copyWith(
-              fontFamily: fontFamily,
-              fontFamilyFallback: fontFamilyFallback,
-            ),
-      ),
-      scaffoldBackgroundColor: scaffoldBackgroundColor,
-      appBarTheme: _Components.appBarTheme.copyWith(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: scaffoldBackgroundColor,
-      ),
-    );
-  }
 }
 
 abstract class _Components {
@@ -180,6 +107,12 @@ abstract class _Components {
     stopIndicatorColor: Colors.transparent,
   );
 
+  static bool _isHighContrast(ColorScheme colorScheme) =>
+      (colorScheme.surface == Colors.white ||
+          colorScheme.surface == Colors.black) &&
+      (colorScheme.onSurface == Colors.black ||
+          colorScheme.onSurface == Colors.white);
+
   static CardThemeData cardTheme(ColorScheme colorScheme) {
     return CardThemeData(
       elevation: 0,
@@ -190,7 +123,7 @@ abstract class _Components {
         borderRadius: const .all(.circular(kSaberCardRadius)),
         side: BorderSide(
           color: colorScheme.onSurface.withValues(alpha: 0.12),
-          width: colorScheme.isHighContrast
+          width: _isHighContrast(colorScheme)
               ? kSaberBorderWidthAccessible
               : kSaberBorderWidthInaccessible,
         ),

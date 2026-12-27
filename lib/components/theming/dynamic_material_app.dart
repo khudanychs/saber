@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
@@ -7,16 +5,12 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_quill/flutter_quill.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/saber_theme.dart';
-import 'package:saber/components/theming/yaru_builder.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/extensions/redirecting_localization_delegate.dart';
 import 'package:saber/i18n/strings.g.dart';
-import 'package:window_manager/window_manager.dart';
-import 'package:yaru/yaru.dart';
 
 class DynamicMaterialApp extends StatefulHookWidget {
   const new({
@@ -33,8 +27,6 @@ class DynamicMaterialApp extends StatefulHookWidget {
   @override
   State<DynamicMaterialApp> createState() => DynamicMaterialAppState();
 
-  static final useYaruTitlebar = Platform.isWindows;
-
   static final ValueNotifier<bool> _isFullscreen = ValueNotifier(false);
   static bool get isFullscreen => _isFullscreen.value;
 
@@ -42,13 +34,9 @@ class DynamicMaterialApp extends StatefulHookWidget {
     _isFullscreen.value = value;
     if (!updateSystem) return;
 
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      windowManager.setFullScreen(value);
-    } else {
-      SystemChrome.setEnabledSystemUIMode(
-        value ? SystemUiMode.immersive : SystemUiMode.edgeToEdge,
-      );
-    }
+    SystemChrome.setEnabledSystemUIMode(
+      value ? SystemUiMode.immersive : SystemUiMode.edgeToEdge,
+    );
   }
 
   static void addFullscreenListener(void Function() listener) {
@@ -60,24 +48,12 @@ class DynamicMaterialApp extends StatefulHookWidget {
   }
 }
 
-class DynamicMaterialAppState extends State<DynamicMaterialApp>
-    with WindowListener {
+class DynamicMaterialAppState extends State<DynamicMaterialApp> {
   @override
   void initState() {
-    windowManager.addListener(this);
     SystemChrome.setSystemUIChangeCallback(_onFullscreenChange);
 
     super.initState();
-  }
-
-  @override
-  void onWindowEnterFullScreen() {
-    DynamicMaterialApp.setFullscreen(true, updateSystem: false);
-  }
-
-  @override
-  void onWindowLeaveFullScreen() {
-    DynamicMaterialApp.setFullscreen(false, updateSystem: false);
   }
 
   Future<void> _onFullscreenChange(bool systemOverlaysAreVisible) async {
@@ -95,25 +71,6 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
     if ((chosenAccentColor?.a ?? 0) < double.minPositive)
       chosenAccentColor = null; // discard transparent accent color
     useListenable(stows.hyperlegibleFont);
-
-    // Use Yaru theme, with or without [chosenAccentColor]
-    if (platform == .linux) {
-      return YaruBuilder(
-        primary: chosenAccentColor, // if null, falls back to system color
-        platform: platform,
-        builder: (context, theme) {
-          return ExplicitlyThemedApp(
-            title: widget.title,
-            router: widget.router,
-            themeMode: themeMode,
-            theme: theme,
-            darkTheme: theme,
-            highContrastTheme: theme,
-            highContrastDarkTheme: theme,
-          );
-        },
-      );
-    }
 
     // Use [chosenAccentColor] with material/cupertino theme
     if (chosenAccentColor != null) {
@@ -162,35 +119,9 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
 
   @override
   void dispose() {
-    windowManager.removeListener(this);
     SystemChrome.setSystemUIChangeCallback(null);
 
     super.dispose();
-  }
-}
-
-class const _WindowsTitleBarWrapper({required final Widget? child})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: YaruWindowTitleBar(
-        title: Row(
-          children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: SvgPicture.asset('assets/icon/icon.svg'),
-            ),
-            const SizedBox(width: 8),
-            const Text('Saber'),
-          ],
-        ),
-        centerTitle: false,
-        buttonPadding: const EdgeInsets.only(bottom: 1),
-      ),
-      body: child,
-    );
   }
 }
 
@@ -256,8 +187,6 @@ class ExplicitlyThemedApp extends StatelessWidget {
       highContrastDarkTheme: highContrastDarkTheme,
       debugShowCheckedModeBanner: false,
       builder: _mergeBuilders([
-        if (DynamicMaterialApp.useYaruTitlebar)
-          (_, child) => _WindowsTitleBarWrapper(child: child),
         // ignore: deprecated_member_use (It's marked as deprecated since it's a temporary migration helper.)
         (_, child) => MaterialUiCompatibilityBridge(child: child!),
       ]),

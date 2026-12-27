@@ -13,9 +13,10 @@ Personal Android fork of [`saber-notes/saber`](https://github.com/saber-notes/sa
   - Bundled Flutter SDK in git submodule: `./submodules/flutter/bin/flutter` and `./submodules/flutter/bin/dart` (Flutter `3.50.2`, Dart `3.14.2` — **do not** expect global `flutter` in `PATH`)
   - JDK for Gradle: **`JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`** (system default Java 25 can break Gradle)
   - Android SDK: `/home/sergio/Android/Sdk` (`compileSdk = 37`, `minSdk = 26`, NDK `28.2.13676358`, Gradle `9.5.0`)
-- **Git remotes & branch:** `origin` = `git@github.com:khudanychs/saber.git` (active branch `fork/custom`), `upstream` = `git@github.com:saber-notes/saber.git` (`main` tracks upstream).
+- **Git remotes & branch:** `origin` = `git@github.com:khudanychs/saber.git` (active branch `fork/custom`), `upstream` = `git@github.com:saber-notes/saber.git` (`main` tracks upstream). **Never blind-merge/rebase upstream** after the Android-only debloat — cherry-pick targeted bugfixes/features instead.
 
 ## Non-Negotiable Invariants
+- **Android-only (`arm64-v8a`), debloated scope:** Keep `ndk { abiFilters += "arm64-v8a" }`, keep `en` + `cs` locales only (via `slang`), and do **not** re-introduce `onyxsdk_pen`, `sentry_*`, `yaru`/`dynamic_yaru`, `window_manager`, or non-Android platform folders.
 - **Side-by-side identity:** Keep `applicationId = "com.adilhanney.saber.fork"`, `android:label="Saber Fork"`, and `android:authorities="${applicationId}.SuperClipboardDataProvider"` in `AndroidManifest.xml` (hardcoding `com.adilhanney.saber.*` causes `INSTALL_FAILED_CONFLICTING_PROVIDER` next to official Saber).
 - **100% `.sbn2` compatibility:** Never introduce breaking changes to Saber's `.sbn2` note format; notes must remain readable and syncable with official Saber and Nextcloud.
 - **Native stylus interception:** Keep Xiaomi Focus Pen button handling in `MainActivity.dispatchKeyEvent(...)` (ahead of `FlutterView` focus handling so split-screen / app-switch focus bugs never break buttons).
@@ -28,9 +29,13 @@ Personal Android fork of [`saber-notes/saber`](https://github.com/saber-notes/sa
 ## Build & Verification
 ```bash
 # Static analysis (run on all modified Dart files)
-./submodules/flutter/bin/dart analyze <modified_files...>
+./submodules/flutter/bin/dart analyze lib/ test/
 
-# Release arm64 APK (~60s incremental, ~66 MB)
+# Unit tests (NDK clang in PATH is required by pdfium_dart native hook on Linux host)
+PATH="$PATH:/home/sergio/Android/Sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin" \
+  ./submodules/flutter/bin/flutter test --exclude-tags=golden
+
+# Release arm64 APK (~60s incremental, ~40 MB)
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./submodules/flutter/bin/flutter build apk --release --target-platform android-arm64
 
 # Deploy in-place & launch on connected Xiaomi Pad 7

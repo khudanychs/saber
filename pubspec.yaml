@@ -97,17 +97,12 @@ dependencies:
 
   flutter_quill: ^11.5.1
 
-  window_manager: ^0.5.1
-
   worker_manager: ^7.0.1
   workmanager: ^0.10.7
 
   archive: ^4.0.3
 
   flutter_sharing_intent: ^2.0.4
-
-  onyxsdk_pen:
-    path: packages/onyxsdk_pen
 
   screenshot: ^3.0.0
 
@@ -129,8 +124,6 @@ dependencies:
   fixnum: ^1.1.0
 
   device_info_plus: ^13.2.0
-
-  yaru: ^12.0.0
 
   one_dollar_unistroke_recognizer: ^1.1.1
 
@@ -154,13 +147,9 @@ dependencies:
   stow_secure: ^0.7.0
   stow_codecs: ^1.4.0
 
-  sentry_flutter: ^10.3.0
-  sentry_logging: ^10.3.0
-
   background_downloader: ^9.2.6
 
   flutter_hooks: ^0.21.3+1
-  dynamic_yaru: ^0.3.0
   image: 4.10.2  # 4.11.0 has a broken version constraint for `archive`
   pool: ^1.5.2
 
@@ -182,8 +171,6 @@ dev_dependencies:
   yaml: ^3.1.2
 
   golden_screenshot: ^12.2.0
-
-  sentry_dart_plugin: ^3.1.1
 
 dependency_overrides:
   # https://github.com/GregoryConrad/native_toolchain_rust/issues/103
@@ -308,9 +295,3 @@ icons_launcher:
     macos:
       enable: true
       image_path: "assets/icon/icon_macos.png"
-
-sentry:
-  upload_debug_symbols: true
-  upload_source_maps: true
-  project: saber
-  org: saber-yf
