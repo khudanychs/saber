@@ -609,6 +609,29 @@ class EditorState extends State<Editor> {
       return false;
     }
 
+    // If a lasso selection is active, allow grabbing its resize handle or body
+    // even when parts of the selection extend outside the page bounds.
+    if (currentTool is Select) {
+      final select = currentTool as Select;
+      final selPageIndex = select.selectResult.pageIndex;
+      if (select.doneSelecting &&
+          selPageIndex >= 0 &&
+          selPageIndex < coreInfo.pages.length) {
+        final selPage = coreInfo.pages[selPageIndex];
+        final bounds = select.selectResult.contentBounds;
+        if (bounds != null && selPage.renderBox != null) {
+          final localPos = selPage.renderBox!.globalToLocal(details.focalPoint);
+          final canvasScale = _transformationController.value.approxScale;
+          final hitRadius = SelectResult.resizeHandleHitRadius(canvasScale);
+          if ((localPos - bounds.bottomRight).distance <= hitRadius ||
+              bounds.contains(localPos)) {
+            dragPageIndex = selPageIndex;
+            return true;
+          }
+        }
+      }
+    }
+
     dragPageIndex = onWhichPageIsFocalPoint(details.focalPoint);
     return dragPageIndex != null;
   }
@@ -1912,7 +1935,11 @@ class EditorState extends State<Editor> {
       screenWidth: screenWidth,
     );
     final viewCenterY = scrollY - topOfPage;
-    final step = coreInfo.lineHeight.toDouble();
+    final step = CoordinateAxesGenerator.computeFittedStep(
+      config: config,
+      pageSize: page.size,
+      lineHeight: coreInfo.lineHeight.toDouble(),
+    );
     final origin = CoordinateAxesGenerator.computeSnappedOrigin(
       config: config,
       pageSize: page.size,

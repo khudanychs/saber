@@ -158,6 +158,48 @@ void main() {
       expect(step3.length, lessThan(step2.length));
     });
 
+    test('computeFittedStep keeps lineHeight when small and fits large axes on page', () {
+      const pageSize = Size(1000, 1400);
+      final smallStep = CoordinateAxesGenerator.computeFittedStep(
+        config: const CoordinateAxesConfig(preset: .cartesian, halfTicks: 5),
+        pageSize: pageSize,
+        lineHeight: 40,
+      );
+      expect(smallStep, 40);
+
+      const largeConfig = CoordinateAxesConfig(preset: .cartesian, halfTicks: 15);
+      final largeStep = CoordinateAxesGenerator.computeFittedStep(
+        config: largeConfig,
+        pageSize: pageSize,
+        lineHeight: 40,
+      );
+      expect(largeStep, lessThan(40));
+
+      final origin = CoordinateAxesGenerator.computeSnappedOrigin(
+        config: largeConfig,
+        pageSize: pageSize,
+        viewCenterY: 700,
+        lineHeight: largeStep,
+      );
+      final strokes = CoordinateAxesGenerator.generate(
+        config: largeConfig,
+        origin: origin,
+        step: largeStep,
+        color: Colors.black,
+        pageIndex: 0,
+        page: page,
+      );
+      final bounds = SelectResult(
+        pageIndex: 0,
+        strokes: strokes,
+        images: const [],
+        path: Path(),
+        pageIndexStart: 0,
+      ).contentBounds!;
+      expect(bounds.left, greaterThanOrEqualTo(0));
+      expect(bounds.right, lessThanOrEqualTo(pageSize.width));
+    });
+
     test('snaps origin to page grid lineHeight', () {
       final origin = CoordinateAxesGenerator.computeSnappedOrigin(
         config: const CoordinateAxesConfig(preset: .cartesian),

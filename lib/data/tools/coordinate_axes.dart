@@ -51,7 +51,7 @@ abstract class CoordinateAxesGenerator {
     required HasSize page,
   }) {
     final strokes = <Stroke>[];
-    final safeStep = step.clamp(20.0, 100.0);
+    final safeStep = step.clamp(16.0, 100.0);
     final axisWidth = config.strokeWidth.clamp(1.5, 12.0);
     final tickWidth = (axisWidth * 0.72).clamp(1.2, 8.0);
     final labelWidth = (axisWidth * 0.62).clamp(1.2, 6.0);
@@ -292,6 +292,28 @@ abstract class CoordinateAxesGenerator {
     }
 
     return strokes;
+  }
+
+  /// Picks a tick spacing that aligns to [lineHeight] when the full axes fit
+  /// comfortably on [pageSize], and scales down smoothly for high tick counts
+  /// so newly inserted axes never overflow off the page.
+  static double computeFittedStep({
+    required CoordinateAxesConfig config,
+    required Size pageSize,
+    required double lineHeight,
+  }) {
+    final baseStep = lineHeight.clamp(20.0, 100.0);
+    final tickCount = config.halfTicks.clamp(1, 20);
+    final totalXUnits =
+        (config.preset == .firstQuadrant ? tickCount : tickCount * 2) + 2.0;
+    final totalYUnits = config.preset == .numberLine
+        ? 2.0
+        : (config.preset == .firstQuadrant ? tickCount : tickCount * 2) + 2.0;
+
+    final maxStepX = (pageSize.width * 0.86) / totalXUnits;
+    final maxStepY = (pageSize.height * 0.82) / totalYUnits;
+    final fitted = math.min(baseStep, math.min(maxStepX, maxStepY));
+    return fitted.clamp(16.0, 100.0);
   }
 
   /// Computes a clean origin inside [pageSize] centered around [viewCenterY],
